@@ -20,6 +20,11 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using WF = System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyTitle("GDTimer")]
+[assembly: System.Reflection.AssemblyProduct("GDTimer")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+
 namespace GDTimer
 {
     public static class Lang
@@ -554,26 +559,11 @@ namespace GDTimer
         }
     }
 
-    public class MainWindow : Window
+    public partial class MainWindow : Window
     {
-        private const string BgHex = "#0E1110";
-        private const string SurfaceHex = "#161C19";
-        private const string TrackHex = "#1C2420";
-        private const string CardBorderHex = "#242A26";
-        private const string BorderHex = "#212724";
-        private const string TextHex = "#E8EDE9";
-        private const string MutedHex = "#93A09A";
-        private const string FaintHex = "#5C6963";
-        private const string AccentHex = "#45D07C";
-        private const string AmberHex = "#D8A657";
-        private const string ErrorHex = "#E06C6C";
-        private static readonly string[] LevelHex = { "#181D1A", "#1E2A22", "#254231", "#2E5C3F", "#3A7A50", "#4AA066" };
-        private static readonly string[] CellTextHex = { "#6E7A73", "#A7C4B2", "#BCD6C6", "#D2E6D9", "#E6F2EA", "#F3FAF5" };
 
-        private const double WindowWidth = 382;
-        private const double ExpandedHeight = 700;
-        private const double FixedHeight = 660;
-
+        private const string BorderHex = "#243767", TextHex = "#e3e9ff", MutedHex = "#b5dfff",
+            AccentHex = "#51ff86", ErrorHex = "#ff8989";
         private static Brush B(string hex) { return (Brush)new BrushConverter().ConvertFromString(hex); }
 
         private static TextBlock Tabular(TextBlock tb)
@@ -582,47 +572,11 @@ namespace GDTimer
             return tb;
         }
 
-        private static FontFamily LoadAppFont()
-        {
-            try
-            {
-                var dir = System.IO.Path.Combine(
-                    System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location),
-                    "fonts");
-                if (System.IO.Directory.Exists(dir) && System.IO.Directory.GetFiles(dir, "*.ttf").Length > 0)
-                {
-                    foreach (var fam in Fonts.GetFontFamilies(new Uri(dir + System.IO.Path.DirectorySeparatorChar)))
-                    {
-                        foreach (var name in fam.FamilyNames.Values)
-                        {
-                            if (!string.IsNullOrEmpty(name) && name.IndexOf("Comfortaa", StringComparison.OrdinalIgnoreCase) >= 0)
-                                return fam;
-                        }
-                    }
-                }
-            }
-            catch { }
-            return new FontFamily("Trebuchet MS");
-        }
-
         private readonly Store store;
         private DateTime viewMonth;
         private long lastRenderedMinute = -1;
         private string currentLevel;
         private string lastRenderedLevel;
-        private bool loadingUi;
-
-        private TextBlock statusText, todayValue, monthLabel;
-        private TextBlock heroLabel, hotkeyCaption;
-        private TextBlock[] dowLabels;
-        private Button quitButton, langEnBtn, langRuBtn;
-        private Border statusPill;
-        private Grid calendarGrid;
-        private StackPanel levelsPanel;
-        private TextBlock levelsHeader;
-        private CheckBox autorunCheck;
-        private Button collapseButton;
-        private Button hotkeyButton;
         private bool recording;
         private int hkMods = 0;
         private int hkVk = 0x77;
@@ -645,9 +599,11 @@ namespace GDTimer
             viewMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 
             Title = "GDTimer";
-            FontFamily = LoadAppFont();
-            Width = WindowWidth;
-            Height = ExpandedHeight;
+
+            FontFamily = new FontFamily("Segoe UI");
+            double scale = Math.Min(0.52, Math.Min((SystemParameters.WorkArea.Height-20)/1252, (SystemParameters.WorkArea.Width-20)/720));
+            Width = 720 * scale;
+            Height = 1252 * scale;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             ResizeMode = ResizeMode.NoResize;
@@ -660,7 +616,7 @@ namespace GDTimer
             Content = BuildLayout();
             LoadSettings();
             ApplyLanguage();
-            hotkeyButton.Content = FormatHotkey();
+            HotkeyMessage(FormatHotkey());
 
             MouseLeftButtonDown += (s, e) =>
             {
@@ -674,304 +630,15 @@ namespace GDTimer
 
             Loaded += (s, e) =>
             {
-                loadingUi = true;
+
                 bool autorun = AutorunEnabled();
-                autorunCheck.IsChecked = autorun;
-                loadingUi = false;
+                SetSwitch(autorun);
+
                 if (autorun) SetAutorun(true);
                 RefreshAll();
                 InstallHotkeyHook();
             };
             Closing += (s, e) => { e.Cancel = true; SavePosition(); Hide(); };
-        }
-
-        private UIElement BuildLayout()
-        {
-            var card = new Border
-            {
-                CornerRadius = new CornerRadius(24),
-                Background = new LinearGradientBrush(Color.FromRgb(0x14, 0x19, 0x17), Color.FromRgb(0x09, 0x0C, 0x0B), 90.0),
-                BorderBrush = B(CardBorderHex),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(16),
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    Opacity = 0.55,
-                    BlurRadius = 28,
-                    ShadowDepth = 4,
-                    Direction = 270
-                }
-            };
-
-            var root = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-
-            var header = new DockPanel { LastChildFill = false };
-            statusPill = new Border
-            {
-                CornerRadius = new CornerRadius(20),
-                Background = B(TrackHex),
-                BorderBrush = B(CardBorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(11, 6, 13, 6),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            var statusInner = new StackPanel { Orientation = Orientation.Horizontal };
-            statusText = new TextBlock
-            {
-                FontSize = 11,
-                Foreground = B(MutedHex),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 200
-            };
-            statusInner.Children.Add(statusText);
-            statusPill.Child = statusInner;
-            header.Children.Add(statusPill);
-
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            collapseButton = IconButton("—", (s, e) => Hide());
-            var hideButton = IconButton("\u2715", (s, e) => Hide());
-            actions.Children.Add(collapseButton);
-            actions.Children.Add(hideButton);
-            var actionsPill = new Border
-            {
-                CornerRadius = new CornerRadius(20),
-                Background = B(SurfaceHex),
-                BorderBrush = B(BorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(2, 2, 6, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            actionsPill.Child = actions;
-            DockPanel.SetDock(actionsPill, Dock.Right);
-            header.Children.Add(actionsPill);
-            root.Children.Add(header);
-
-            var todayCard = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                Background = B(SurfaceHex),
-                BorderBrush = B(CardBorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(0, 10, 0, 0)
-            };
-            var heroGrid = new Grid();
-            var glow = new Ellipse
-            {
-                Width = 230,
-                Height = 110,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, -30, 0, 0),
-                Opacity = 0.5,
-                Fill = new RadialGradientBrush(Color.FromArgb(0x30, 0x45, 0xD0, 0x7C), Color.FromArgb(0x00, 0x45, 0xD0, 0x7C))
-            };
-            heroGrid.Children.Add(glow);
-            var todayStack = new StackPanel();
-            heroLabel = SectionLabel(Lang.T("hero_today"));
-            todayStack.Children.Add(heroLabel);
-            todayValue = Tabular(new TextBlock
-            {
-                FontSize = 30,
-                FontWeight = FontWeights.Bold,
-                Foreground = B(AccentHex),
-                Margin = new Thickness(0, 2, 0, 0)
-            });
-            todayStack.Children.Add(todayValue);
-            heroGrid.Children.Add(todayStack);
-            todayCard.Child = heroGrid;
-            root.Children.Add(todayCard);
-
-            var collapsible = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-
-            var navRow = new DockPanel { LastChildFill = false };
-            monthLabel = new TextBlock
-            {
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = B(TextHex),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            navRow.Children.Add(monthLabel);
-            var nav = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            nav.Children.Add(GhostButton("\u2039", () => Go(-1)));
-            nav.Children.Add(GhostButton("\u203A", () => Go(1)));
-            var navPill = new Border
-            {
-                CornerRadius = new CornerRadius(20),
-                Background = B(SurfaceHex),
-                BorderBrush = B(BorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(2, 2, 6, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            navPill.Child = nav;
-            DockPanel.SetDock(navPill, Dock.Right);
-            navRow.Children.Add(navPill);
-            collapsible.Children.Add(navRow);
-
-            var dowGrid = new UniformGrid { Columns = 7, Margin = new Thickness(0, 8, 0, 0) };
-            dowLabels = new TextBlock[7];
-            for (int wi = 0; wi < 7; wi++)
-            {
-                dowLabels[wi] = new TextBlock
-                {
-                    Text = Lang.Weekday(wi),
-                    FontSize = 9.5,
-                    Foreground = B(FaintHex),
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-                dowGrid.Children.Add(dowLabels[wi]);
-            }
-            collapsible.Children.Add(dowGrid);
-
-            var calendarBoard = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                Background = B(SurfaceHex),
-                BorderBrush = B(BorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(6, 6, 6, 4),
-                Margin = new Thickness(0, 6, 0, 0)
-            };
-            calendarGrid = new Grid();
-            for (int i = 0; i < 7; i++)
-                calendarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            calendarBoard.Child = calendarGrid;
-            collapsible.Children.Add(calendarBoard);
-
-            levelsHeader = SectionLabel(Lang.T("levels_today"));
-            levelsHeader.Margin = new Thickness(0, 10, 0, 0);
-            collapsible.Children.Add(levelsHeader);
-            levelsPanel = new StackPanel();
-            var levelsScroll = new ScrollViewer
-            {
-                Height = 110,
-                Margin = new Thickness(0, 4, 0, 0),
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-            };
-            levelsScroll.Content = levelsPanel;
-            collapsible.Children.Add(levelsScroll);
-
-            root.Children.Add(collapsible);
-
-            root.Children.Add(Divider(new Thickness(0, 10, 0, 0)));
-
-            var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var hotkeyRow = new DockPanel { LastChildFill = false };
-            hotkeyCaption = new TextBlock
-            {
-                Text = Lang.T("hotkey_label"),
-                FontSize = 11,
-                Foreground = B(MutedHex),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            hotkeyRow.Children.Add(hotkeyCaption);
-            hotkeyButton = new Button { VerticalAlignment = VerticalAlignment.Center };
-            hotkeyButton.Click += (s, e) => StartRecording();
-            var hotkeyChip = new Border
-            {
-                CornerRadius = new CornerRadius(9),
-                Background = B(TrackHex),
-                BorderBrush = B(BorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 2, 8, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            hotkeyChip.Child = hotkeyButton;
-            DockPanel.SetDock(hotkeyChip, Dock.Right);
-            hotkeyRow.Children.Add(hotkeyChip);
-            footer.Children.Add(hotkeyRow);
-
-            var controls = new DockPanel { Margin = new Thickness(0, 6, 0, 0), LastChildFill = false };
-            autorunCheck = new CheckBox
-            {
-                Content = Lang.T("autorun"),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            autorunCheck.Checked += (s, e) => { if (!loadingUi) SetAutorun(true); };
-            autorunCheck.Unchecked += (s, e) => { if (!loadingUi) SetAutorun(false); };
-            quitButton = new Button { Content = Lang.T("quit"), VerticalAlignment = VerticalAlignment.Center };
-            quitButton.Click += (s, e) => { if (QuitRequested != null) QuitRequested(); };
-            langEnBtn = new Button { Content = "EN", FontSize = 10, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            langRuBtn = new Button { Content = "RU", FontSize = 10, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            langEnBtn.Click += (s, e) => SetLang("en");
-            langRuBtn.Click += (s, e) => SetLang("ru");
-            var langSeg = new Border
-            {
-                CornerRadius = new CornerRadius(9),
-                Background = B(TrackHex),
-                BorderBrush = B(BorderHex),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(2),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 0)
-            };
-            var langRow = new StackPanel { Orientation = Orientation.Horizontal };
-            langRow.Children.Add(langEnBtn);
-            langRow.Children.Add(langRuBtn);
-            langSeg.Child = langRow;
-            var rightBox = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            rightBox.Children.Add(langSeg);
-            rightBox.Children.Add(quitButton);
-            controls.Children.Add(autorunCheck);
-            DockPanel.SetDock(rightBox, Dock.Right);
-            controls.Children.Add(rightBox);
-            footer.Children.Add(controls);
-            root.Children.Add(footer);
-
-            card.Child = root;
-            return card;
-        }
-
-        private static TextBlock SectionLabel(string text)
-        {
-            return new TextBlock
-            {
-                Text = text,
-                FontSize = 9.5,
-                FontWeight = FontWeights.Medium,
-                Foreground = B(FaintHex)
-            };
-        }
-
-        private static Border Divider(Thickness margin)
-        {
-            return new Border { Height = 1, Background = B(BorderHex), Margin = margin };
-        }
-
-        private Button IconButton(string text, RoutedEventHandler onClick)
-        {
-            var b = new Button
-            {
-                Content = text,
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                Margin = new Thickness(4, 0, 0, 0),
-                FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            b.Click += onClick;
-            return b;
-        }
-
-        private Button GhostButton(string text, Action action)
-        {
-            var b = new Button
-            {
-                Content = text,
-                Height = 26,
-                Padding = new Thickness(9, 0, 9, 0),
-                Margin = new Thickness(4, 0, 0, 0),
-                FontSize = 11,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            b.Click += (s, e) => action();
-            return b;
         }
 
         public void ReportState(GameState st, string lastLevel)
@@ -980,7 +647,7 @@ namespace GDTimer
 
             if (!st.Running)
             {
-                statusText.Text = Lang.T("status_off");
+                statusText.Text = L("Не запущена","GD offline");
             }
             else if (st.Playing && !st.Paused)
             {
@@ -996,15 +663,21 @@ namespace GDTimer
                 statusText.Text = Lang.T("status_menu");
             }
 
+            statusText.ToolTip=st.Running ? statusText.Text : Lang.T("status_off");
+            if(today!=DateTime.Today) {
+                today=DateTime.Today;
+                if(!selection.HasValue) viewMonth=new DateTime(today.Year,today.Month,1);
+                lastRenderedMinute=-1;
+            }
             var secs = store.SecondsToday();
-            todayValue.Text = secs > 0 ? FmtWords(secs) : Lang.T("today_none");
-            var minute = secs / 60;
+
+            var minute = secs == 0 ? -2 : secs / 60;
             if (minute != lastRenderedMinute || currentLevel != lastRenderedLevel)
             {
                 lastRenderedMinute = minute;
                 lastRenderedLevel = currentLevel;
                 RefreshAll();
-            }
+            } else UpdateSummary();
         }
 
         private static string FmtWords(long total)
@@ -1031,7 +704,11 @@ namespace GDTimer
             if (delta == 0)
                 viewMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             else
-                viewMonth = viewMonth.AddMonths(delta);
+            {
+                var next = viewMonth.AddMonths(delta);
+                if(next.Year < 2020 || next.Year > 9998) return;
+                viewMonth = next;
+            }
             RefreshAll();
         }
 
@@ -1044,78 +721,6 @@ namespace GDTimer
             SaveSettings();
             ApplyLanguage();
             if (LanguageChanged != null) LanguageChanged();
-        }
-
-        public void ApplyLanguage()
-        {
-            heroLabel.Text = Lang.T("hero_today");
-            levelsHeader.Text = Lang.T("levels_today");
-            hotkeyCaption.Text = Lang.T("hotkey_label");
-            autorunCheck.Content = Lang.T("autorun");
-            quitButton.Content = Lang.T("quit");
-            for (int i = 0; i < 7 && i < dowLabels.Length; i++)
-                dowLabels[i].Text = Lang.Weekday(i);
-            langEnBtn.Foreground = Lang.IsRu() ? B(MutedHex) : B(AccentHex);
-            langRuBtn.Foreground = Lang.IsRu() ? B(AccentHex) : B(MutedHex);
-            if (recording) hotkeyButton.Content = Lang.T("rec_hint");
-            RefreshAll();
-        }
-
-        public void RefreshAll()
-        {
-            monthLabel.Text = Lang.MonthName(viewMonth.Month) + " " + viewMonth.Year;
-            RenderCalendar();
-            UpdateLevels();
-            FitHeight();
-        }
-
-        private void FitHeight()
-        {
-            Height = FixedHeight;
-            var wa = SystemParameters.WorkArea;
-            Left = wa.Right - Width - 12;
-            Top = wa.Bottom - FixedHeight - 12;
-            if (Top < wa.Top) Top = wa.Top;
-        }
-
-        private void UpdateLevels()
-        {
-            levelsPanel.Children.Clear();
-            var today = DateTime.Today;
-            var list = new List<KeyValuePair<string, long>>();
-            foreach (var kv in store.LevelsOn(today))
-                if (kv.Value > 0) list.Add(kv);
-            list.Sort((a, b) => b.Value.CompareTo(a.Value));
-
-            if (list.Count == 0) return;
-
-            foreach (var kv in list)
-            {
-                bool cur = kv.Key == currentLevel;
-
-                var row = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 3, 0, 3) };
-                var name = new TextBlock
-                {
-                    Text = kv.Key,
-                    FontSize = 12,
-                    Foreground = cur ? B(TextHex) : B(MutedHex),
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                var time = Tabular(new TextBlock
-                {
-                    Text = FmtShort(kv.Value),
-                    FontSize = 11.5,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = cur ? B(AccentHex) : B(TextHex),
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-                DockPanel.SetDock(time, Dock.Right);
-                row.Children.Add(name);
-                row.Children.Add(time);
-
-                levelsPanel.Children.Add(row);
-            }
         }
 
         private void SetDayTooltip(Border border, DateTime date, long secs)
@@ -1178,81 +783,10 @@ namespace GDTimer
                 stack.Children.Add(row);
             }
 
-            border.ToolTip = stack;
+            border.ToolTip = new ToolTip { Content=stack, Background=B("#040e25"), BorderBrush=B("#304e79"), Padding=new Thickness(10) };
             ToolTipService.SetInitialShowDelay(border, 150);
             ToolTipService.SetShowDuration(border, 60000);
             ToolTipService.SetPlacement(border, PlacementMode.Mouse);
-        }
-
-        private void RenderCalendar()
-        {
-            calendarGrid.Children.Clear();
-            calendarGrid.RowDefinitions.Clear();
-
-            var first = new DateTime(viewMonth.Year, viewMonth.Month, 1);
-            int lead = ((int)first.DayOfWeek + 6) % 7;
-            int days = DateTime.DaysInMonth(viewMonth.Year, viewMonth.Month);
-            var today = DateTime.Today;
-
-            long max = 0;
-            for (int d = 1; d <= days; d++)
-                max = Math.Max(max, store.Get(new DateTime(viewMonth.Year, viewMonth.Month, d)));
-
-            for (int r = 0; r < 6; r++)
-                calendarGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
-
-            for (int i = 0; i < lead; i++)
-            {
-                var empty = new Border { Background = Brushes.Transparent, Margin = new Thickness(3) };
-                Grid.SetRow(empty, 0);
-                Grid.SetColumn(empty, i);
-                calendarGrid.Children.Add(empty);
-            }
-
-            for (int d = 1; d <= days; d++)
-            {
-                var date = new DateTime(viewMonth.Year, viewMonth.Month, d);
-                long secs = store.Get(date);
-                int slot = lead + d - 1;
-                int row = slot / 7;
-                int col = slot % 7;
-
-                int idx;
-                if (secs <= 0) idx = 0;
-                else
-                {
-                    var m = Math.Max(max, Math.Max(secs, 60));
-                    idx = Math.Max(1, Math.Min(5, (int)Math.Floor(Math.Log(Math.Max(secs, 1.0)) / Math.Log((double)m) * 5.0) + 1));
-                }
-
-                var border = new Border
-                {
-                    CornerRadius = new CornerRadius(10),
-                    Background = B(LevelHex[idx]),
-                    BorderBrush = date == today ? B(AccentHex) : null,
-                    BorderThickness = date == today ? new Thickness(1.25) : new Thickness(0),
-                    Margin = new Thickness(3)
-                };
-                SetDayTooltip(border, date, secs);
-
-                var panel = new Grid();
-
-                var num = new TextBlock
-                {
-                    Text = d.ToString(),
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = idx == 0 ? B(MutedHex) : B(CellTextHex[idx]),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                panel.Children.Add(num);
-
-                border.Child = panel;
-                Grid.SetRow(border, row);
-                Grid.SetColumn(border, col);
-                calendarGrid.Children.Add(border);
-            }
         }
 
         private static string PosFile
@@ -1338,6 +872,7 @@ namespace GDTimer
             hwndSource = HwndSource.FromHwnd(hwnd);
             if (hwndSource != null) hwndSource.AddHook(WndProc);
             PreviewKeyDown += OnPreviewKeyDown;
+            IsVisibleChanged += (s, e) => { if (!IsVisible && recording) StopRecording(); };
             if (!RegisterHotKey(hwnd, HOTKEY_ID, (uint)(hkMods | MOD_NOREPEAT), hkVk))
                 ShowHint(Lang.T("rec_busy"));
         }
@@ -1346,7 +881,9 @@ namespace GDTimer
         {
             if (msg == WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
             {
-                ToggleVisible();
+                // Windows delivers the current shortcut as WM_HOTKEY instead of PreviewKeyDown.
+                if (recording) StopRecording();
+                else ToggleVisible();
                 handled = true;
             }
             return IntPtr.Zero;
@@ -1366,7 +903,7 @@ namespace GDTimer
         {
             if (hintTimer != null) hintTimer.Stop();
             recording = true;
-            hotkeyButton.Content = Lang.T("rec_hint");
+            HotkeyMessage(Lang.T("rec_hint"));
             hotkeyButton.Foreground = B(AccentHex);
         }
 
@@ -1374,7 +911,7 @@ namespace GDTimer
         {
             recording = false;
             hotkeyButton.Foreground = B(MutedHex);
-            hotkeyButton.Content = FormatHotkey();
+            HotkeyMessage(FormatHotkey());
         }
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -1426,7 +963,7 @@ namespace GDTimer
 
         private void ShowHint(string text)
         {
-            hotkeyButton.Content = text;
+            HotkeyMessage(text);
             hotkeyButton.Foreground = B(ErrorHex);
             if (hintTimer == null)
             {
@@ -1435,7 +972,7 @@ namespace GDTimer
                 {
                     hintTimer.Stop();
                     if (recording) return;
-                    hotkeyButton.Content = FormatHotkey();
+                    HotkeyMessage(FormatHotkey());
                     hotkeyButton.Foreground = B(MutedHex);
                 };
             }
@@ -1532,7 +1069,7 @@ namespace GDTimer
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property=""IsMouseOver"" Value=""True"">
-                                    <Setter TargetName=""bd"" Property=""Background"" Value=""#1B221E""/>
+                                    <Setter TargetName=""bd"" Property=""Background"" Value=""#212eabff""/>
                                     <Setter TargetName=""bd"" Property=""TextElement.Foreground"" Value=""#F3FAF5""/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
@@ -1540,103 +1077,79 @@ namespace GDTimer
                     </Setter.Value>
                 </Setter>
             </Style>
-            <Style TargetType=""CheckBox"">
-                <Setter Property=""Foreground"" Value=""#8B929E""/>
-                <Setter Property=""FontSize"" Value=""11""/>
-                <Setter Property=""Cursor"" Value=""Hand""/>
-                <Setter Property=""Template"">
-                    <Setter.Value>
-                        <ControlTemplate TargetType=""CheckBox"">
-                            <StackPanel Orientation=""Horizontal"" Background=""Transparent"">
-                                <Grid Width=""15"" Height=""15"" VerticalAlignment=""Center"">
-                                    <Border x:Name=""box"" CornerRadius=""4"" Background=""#171C19"" BorderBrush=""#2A322C"" BorderThickness=""1""/>
-                                    <Path x:Name=""mark"" Data=""M3 7.5 L6 10.5 L12 3.5"" Stroke=""#45D07C"" StrokeThickness=""2"" Visibility=""Collapsed""/>
-                                </Grid>
-                                <ContentPresenter Margin=""8,0,0,0"" VerticalAlignment=""Center"" RecognizesAccessKey=""False""/>
-                            </StackPanel>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property=""IsChecked"" Value=""True"">
-                                    <Setter TargetName=""mark"" Property=""Visibility"" Value=""Visible""/>
-                                    <Setter TargetName=""box"" Property=""BorderBrush"" Value=""#45D07C""/>
-                                </Trigger>
-                                <Trigger Property=""IsMouseOver"" Value=""True"">
-                                    <Setter TargetName=""box"" Property=""Background"" Value=""#1A211D""/>
-                                    <Setter Property=""Foreground"" Value=""#C4CFC8""/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-            <Style TargetType=""ToolTip"">
-                <Setter Property=""OverridesDefaultStyle"" Value=""True""/>
-                <Setter Property=""Foreground"" Value=""#E7E9ED""/>
-                <Setter Property=""Template"">
-                    <Setter.Value>
-                        <ControlTemplate TargetType=""ToolTip"">
-                            <Border Background=""#141816"" BorderBrush=""#262E29"" BorderThickness=""1"" CornerRadius=""10"" Padding=""12,10"">
-                                <ContentPresenter/>
-                            </Border>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-            <Style TargetType=""ScrollBar"">
-                <Setter Property=""Background"" Value=""Transparent""/>
-                <Setter Property=""Width"" Value=""8""/>
-                <Setter Property=""MinWidth"" Value=""8""/>
-                <Setter Property=""Template"">
-                    <Setter.Value>
-                        <ControlTemplate TargetType=""ScrollBar"">
-                            <Grid Background=""Transparent"">
-                                <Track x:Name=""PART_Track"" IsDirectionReversed=""True"">
-                                    <Track.DecreaseRepeatButton>
-                                        <RepeatButton Command=""ScrollBar.PageUpCommand"" Background=""Transparent"" BorderThickness=""0"" Focusable=""False"">
-                                            <RepeatButton.Template>
-                                                <ControlTemplate TargetType=""RepeatButton"">
-                                                    <Border Background=""Transparent""/>
-                                                </ControlTemplate>
-                                            </RepeatButton.Template>
-                                        </RepeatButton>
-                                    </Track.DecreaseRepeatButton>
-                                    <Track.IncreaseRepeatButton>
-                                        <RepeatButton Command=""ScrollBar.PageDownCommand"" Background=""Transparent"" BorderThickness=""0"" Focusable=""False"">
-                                            <RepeatButton.Template>
-                                                <ControlTemplate TargetType=""RepeatButton"">
-                                                    <Border Background=""Transparent""/>
-                                                </ControlTemplate>
-                                            </RepeatButton.Template>
-                                        </RepeatButton>
-                                    </Track.IncreaseRepeatButton>
-                                    <Track.Thumb>
-                                        <Thumb MinHeight=""24"">
-                                            <Thumb.Template>
-                                                <ControlTemplate TargetType=""Thumb"">
-                                                    <Border x:Name=""thumb"" CornerRadius=""3"" Width=""5"" HorizontalAlignment=""Center"" Background=""#2E6B45""/>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property=""IsMouseOver"" Value=""True"">
-                                                            <Setter TargetName=""thumb"" Property=""Background"" Value=""#45D07C""/>
-                                                        </Trigger>
-                                                        <Trigger Property=""IsDragging"" Value=""True"">
-                                                            <Setter TargetName=""thumb"" Property=""Background"" Value=""#45D07C""/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Thumb.Template>
-                                        </Thumb>
-                                    </Track.Thumb>
-                                </Track>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-                <Style.Triggers>
-                    <Trigger Property=""Orientation"" Value=""Horizontal"">
-                        <Setter Property=""Width"" Value=""Auto""/>
-                        <Setter Property=""Height"" Value=""8""/>
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
-        </ResourceDictionary>";
+
+<ControlTemplate x:Key=""Rule"" TargetType=""Separator"">
+        <Border Background=""#29416B"" Height=""1"" Margin=""9,4""/>
+    </ControlTemplate>
+    <Style x:Key=""Choice"" TargetType=""MenuItem"">
+        <Setter Property=""Foreground"" Value=""#E3EBFF""/>
+        <Setter Property=""Cursor"" Value=""Hand""/>
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}""/>
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""MenuItem"">
+                    <Border x:Name=""Row"" Background=""Transparent"" BorderBrush=""Transparent""
+                            BorderThickness=""1"" CornerRadius=""8"" Padding=""11,0,10,0"" MinHeight=""33"" Margin=""0,1"">
+                        <DockPanel>
+                            <Path x:Name=""Mark"" DockPanel.Dock=""Right"" VerticalAlignment=""Center""
+                                  Margin=""15,0,0,0"" Visibility=""Hidden"" Data=""M 0 5 L 4 9 L 12 0""
+                                  Stroke=""#57FF94"" StrokeThickness=""2"" StrokeLineJoin=""Round""
+                                  StrokeStartLineCap=""Round"" StrokeEndLineCap=""Round"">
+                                <Path.Effect><DropShadowEffect Color=""#00FF79"" BlurRadius=""7"" ShadowDepth=""0"" Opacity=""0.7""/></Path.Effect>
+                            </Path>
+                            <ContentPresenter ContentSource=""Header"" VerticalAlignment=""Center"" RecognizesAccessKey=""True""/>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsChecked"" Value=""True"">
+                            <Setter Property=""Foreground"" Value=""#69FFA6""/>
+                            <Setter Property=""FontWeight"" Value=""SemiBold""/>
+                            <Setter TargetName=""Row"" Property=""Background"" Value=""#0A3032""/>
+                            <Setter TargetName=""Row"" Property=""BorderBrush"" Value=""#156351""/>
+                            <Setter TargetName=""Mark"" Property=""Visibility"" Value=""Visible""/>
+                        </Trigger>
+                        <Trigger Property=""IsHighlighted"" Value=""True"">
+                            <Setter TargetName=""Row"" Property=""Background"" Value=""#103050""/>
+                            <Setter TargetName=""Row"" Property=""BorderBrush"" Value=""#3488BC""/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key=""Flyout"" TargetType=""ContextMenu"">
+        <Setter Property=""FontFamily"" Value=""Segoe UI""/>
+        <Setter Property=""FontSize"" Value=""13""/>
+        <Setter Property=""HasDropShadow"" Value=""False""/>
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""ContextMenu"">
+                    <Grid Margin=""7"" MinWidth=""153"">
+                        <Border CornerRadius=""14"" Background=""#081531"">
+                            <Border.Effect><DropShadowEffect Color=""#1688FF"" BlurRadius=""13"" ShadowDepth=""0"" Opacity=""0.52""/></Border.Effect>
+                        </Border>
+                        <Border CornerRadius=""14"" BorderThickness=""1"" Padding=""5"">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint=""0,0"" EndPoint=""1,1"">
+                                    <GradientStop Color=""#44DFFF"" Offset=""0""/>
+                                    <GradientStop Color=""#274D99"" Offset=""0.48""/>
+                                    <GradientStop Color=""#945BFF"" Offset=""1""/>
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint=""0,0"" EndPoint=""1,1"">
+                                    <GradientStop Color=""#081A35"" Offset=""0""/>
+                                    <GradientStop Color=""#030B20"" Offset=""0.6""/>
+                                    <GradientStop Color=""#100F34"" Offset=""1""/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation=""Cycle""/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>";
     }
 }

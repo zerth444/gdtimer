@@ -1,5 +1,5 @@
 #define AppName "GDTimer"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppPublisher "Zerth"
 #define AppExeName "GDTimer.exe"
 
@@ -17,6 +17,8 @@ LicenseFile=LICENSE.txt
 OutputDir=dist
 OutputBaseFilename=GDTimer-Setup-{#AppVersion}
 SetupIconFile=icon.ico
+VersionInfoVersion={#AppVersion}.0
+VersionInfoProductName={#AppName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
